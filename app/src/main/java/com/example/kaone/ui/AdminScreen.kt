@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Send
@@ -54,13 +55,17 @@ fun AdminScreen(onBack: () -> Unit) {
     var userCount by remember { mutableIntStateOf(0) }
     var cardCount by remember { mutableIntStateOf(0) }
     var reportCount by remember { mutableIntStateOf(0) }
-    var currentView by remember { mutableStateOf("menu") } // "menu", "users", "reports", "announcements"
+    var supportTicketCount by remember { mutableIntStateOf(0) }
+    var currentView by remember { mutableStateOf("menu") } // "menu", "users", "reports", "announcements", "support"
 
     LaunchedEffect(Unit) {
         db.collection("users").get().addOnSuccessListener { userCount = it.size() }
         db.collection("cards").get().addOnSuccessListener { cardCount = it.size() }
         db.collection("reports").whereEqualTo("status", "pending").addSnapshotListener { s, _ ->
             reportCount = s?.size() ?: 0
+        }
+        db.collection("support_tickets").whereEqualTo("status", "pending").addSnapshotListener { s, _ ->
+            supportTicketCount = s?.size() ?: 0
         }
     }
 
@@ -73,6 +78,7 @@ fun AdminScreen(onBack: () -> Unit) {
                             "users" -> "用戶權限管理"
                             "reports" -> "檢舉內容處理"
                             "announcements" -> "公告發布系統"
+                            "support" -> "客服表單與申訴處理"
                             else -> "管理員後台"
                         },
                         fontWeight = FontWeight.Bold)
@@ -87,21 +93,23 @@ fun AdminScreen(onBack: () -> Unit) {
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
             when (currentView) {
-                "menu" -> AdminMenuView(userCount, cardCount, reportCount,
+                "menu" -> AdminMenuView(userCount, cardCount, reportCount, supportTicketCount,
                     onNavigateToUsers = { currentView = "users" },
                     onNavigateToReports = { currentView = "reports" },
-                    onNavigateToAnnouncements = { currentView = "announcements" }
+                    onNavigateToAnnouncements = { currentView = "announcements" },
+                    onNavigateToSupport = { currentView = "support" }
                 )
                 "users" -> AdminUserListView()
                 "reports" -> AdminReportListView()
                 "announcements" -> AdminAnnouncementView()
+                "support" -> AdminSupportTicketListView()
             }
         }
     }
 }
 
 @Composable
-fun AdminMenuView(userCount: Int, cardCount: Int, reportCount: Int, onNavigateToUsers: () -> Unit, onNavigateToReports: () -> Unit, onNavigateToAnnouncements: () -> Unit) {
+fun AdminMenuView(userCount: Int, cardCount: Int, reportCount: Int, supportTicketCount: Int, onNavigateToUsers: () -> Unit, onNavigateToReports: () -> Unit, onNavigateToAnnouncements: () -> Unit, onNavigateToSupport: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -115,6 +123,15 @@ fun AdminMenuView(userCount: Int, cardCount: Int, reportCount: Int, onNavigateTo
         ) {
             AdminStatCard("用戶總數", userCount.toString(), Modifier.weight(1f), Icons.Default.People)
             AdminStatCard("未處理檢舉", reportCount.toString(), Modifier.weight(1f), Icons.Default.Report, if (reportCount > 0) Color.Red else Color.Gray)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            AdminStatCard("未處理客服", supportTicketCount.toString(), Modifier.weight(1f), Icons.Default.Email, if (supportTicketCount > 0) Color.Red else Color.Gray)
+            Spacer(modifier = Modifier.weight(1f))
         }
 
         Text(
@@ -132,6 +149,8 @@ fun AdminMenuView(userCount: Int, cardCount: Int, reportCount: Int, onNavigateTo
                 AdminMenuItem("用戶權限管理", "封鎖違規用戶或調整權限", Icons.Default.People) { onNavigateToUsers() }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp)
                 AdminMenuItem("檢舉內容處理", if (reportCount > 0) "有 $reportCount 則待處理檢舉" else "查看用戶檢舉的小卡或用戶", Icons.Default.Report) { onNavigateToReports() }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp)
+                AdminMenuItem("客服表單與申訴處理", if (supportTicketCount > 0) "有 $supportTicketCount 則待處理客服表單" else "查看用戶提交的建議與申訴", Icons.Default.Email) { onNavigateToSupport() }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp)
                 AdminMenuItem("公告發布系統", "發布全系統廣播通知", Icons.Default.Campaign) { onNavigateToAnnouncements() }
             }
@@ -712,4 +731,101 @@ fun AdminMenuItem(title: String, subtitle: String, icon: androidx.compose.ui.gra
         supportingContent = { Text(subtitle, fontSize = 12.sp) },
         trailingContent = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.rotate(180f)) }
     )
+}
+
+@Composable
+fun AdminSupportTicketListView() {
+    val db = FirebaseFirestore.getInstance()
+    var ticketList by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    val context = LocalContext.current
+    val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+
+    LaunchedEffect(Unit) {
+        db.collection("support_tickets")
+            .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .addSnapshotListener { snapshot, _ ->
+                ticketList = snapshot?.documents?.map { it.data?.plus("id" to it.id) ?: emptyMap() } ?: emptyList()
+            }
+    }
+
+    LazyColumn(modifier = Modifier.fillMaxSize().background(Color.White)) {
+        if (ticketList.isEmpty()) {
+            item {
+                Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("目前沒有客服表單記錄", color = Color.Gray)
+                }
+            }
+        }
+        items(ticketList) { ticket ->
+            val ticketId = ticket["id"] as String
+            val category = ticket["category"] as? String ?: "其他"
+            val subject = ticket["subject"] as? String ?: ""
+            val description = ticket["description"] as? String ?: ""
+            val userEmail = ticket["userEmail"] as? String ?: ""
+            val userId = ticket["userId"] as? String ?: ""
+            val status = ticket["status"] as? String ?: "pending"
+            val timestamp = ticket["timestamp"] as? Timestamp
+
+            Card(
+                modifier = Modifier.padding(8.dp).fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (status == "pending") Color(0xFFFFF9C4) else Color(0xFFF5F5F5)
+                )
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(4.dp)
+                        ) {
+                            Text(
+                                category,
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text("狀態: ${if (status == "pending") "待處理" else "已結案"}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        Text(timestamp?.let { sdf.format(it.toDate()) } ?: "", fontSize = 12.sp, color = Color.Gray)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("主旨: $subject", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("內容: $description", fontSize = 14.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("聯絡信箱: $userEmail (用戶ID: ${userId.take(8)}...)", fontSize = 11.sp, color = Color.Gray)
+
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        if (status == "pending") {
+                            TextButton(
+                                onClick = {
+                                    db.collection("support_tickets").document(ticketId).update("status", "resolved")
+                                        .addOnSuccessListener { Toast.makeText(context, "已標記為已處理", Toast.LENGTH_SHORT).show() }
+                                },
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Icon(Icons.Default.CheckCircle, null, Modifier.size(14.dp))
+                                Spacer(Modifier.width(2.dp))
+                                Text("標記已處理", fontSize = 11.sp)
+                            }
+                        }
+                        TextButton(
+                            onClick = {
+                                db.collection("support_tickets").document(ticketId).delete()
+                                    .addOnSuccessListener { Toast.makeText(context, "已刪除表單", Toast.LENGTH_SHORT).show() }
+                            },
+                            colors = ButtonDefaults.textButtonColors(contentColor = Color.Red),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Icon(Icons.Default.Delete, null, Modifier.size(14.dp))
+                            Spacer(Modifier.width(2.dp))
+                            Text("刪除", fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

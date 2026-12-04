@@ -77,6 +77,7 @@ fun ProfileScreen(
     var showFavs by remember { mutableStateOf(false) }
     var showTabSet by remember { mutableStateOf(false) }
     var showReviews by remember { mutableStateOf(false) }
+    var showContactUs by remember { mutableStateOf(false) }
     var showFriends by remember { mutableStateOf(false) } // 新增：好友對話框狀態
     var selectedCard by remember { mutableStateOf<KpopCard?>(null) }
     var cardToDelete by remember { mutableStateOf<KpopCard?>(null) }
@@ -348,6 +349,8 @@ fun ProfileScreen(
                     ProfileMenuItem(Icons.Default.Tune, "標籤順序設定", "自訂首頁團體顯示順序") { showTabSet = true }
                     HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFEEEEEE))
                     ProfileMenuItem(Icons.Default.FavoriteBorder, "我的收藏", "儲存的小卡清單") { showFavs = true }
+                    HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFEEEEEE))
+                    ProfileMenuItem(Icons.Default.Feedback, "聯絡我們 / 申訴建議", "意見回饋、交易申訴與客服支援") { showContactUs = true }
                 }
             }
             Text(if (isOwnProfile) "我的作品牆" else "全部作品", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
@@ -535,6 +538,7 @@ fun ProfileScreen(
     }
 
     if (showReviews) { ReviewDetailsDialog(userId, currentUserId ?: "", onDismiss = { showReviews = false }) }
+    if (showContactUs) { ContactUsDialog(userId = userId, onDismiss = { showContactUs = false }) }
 }
 
 @Composable

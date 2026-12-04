@@ -29,10 +29,10 @@
         android:theme="@style/Theme.KaOne"
         android:usesCleartextTraffic="false">
 
-        <!-- 請換成你「重新產生」並已設定 Android 應用程式限制的 Maps key -->
+        <!-- 讀取來自 local.properties 的 MAPS_API_KEY -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="在這裡貼上新的MAPS_API_KEY" />
+            android:value="${MAPS_API_KEY}" />
 
         <activity
             android:name=".MainActivity"
